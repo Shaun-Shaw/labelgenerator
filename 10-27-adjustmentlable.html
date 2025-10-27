@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>批量标签生成器 - 可视化编辑</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #0085CA 0%, #0082c2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .config-panel {
+            padding: 30px;
+            background: #f0f8ff;
+            border-bottom: 3px solid #0085CA;
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+        }
+
+        .config-left {
+            flex: 1;
+            min-width: 500px;
+        }
+
+        .config-right {
+            flex: 1;
+            min-width: 400px;
+            position: sticky;
+            top: 20px;
+            align-self: flex-start;
+        }
+
+        @media (max-width: 1200px) {
+            .config-panel {
+                flex-direction: column;
+            }
+
+            .config-right {
+                position: sticky;
+                top: 0;
+                z-index: 100;
+            }
+        }
+
+        .config-title {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #0085CA;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .config-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .config-section {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #e9ecef;
+        }
+
+        .config-section h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.1em;
+            border-bottom: 2px solid #0085CA;
+            padding-bottom: 5px;
+        }
+
+        .config-item {
+            margin-bottom: 12px;
+        }
+
+        .config-item label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: #555;
+            font-size: 0.9em;
+        }
+
+        .config-item input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        .config-item input[type="range"] {
+            padding: 0;
+        }
+
+        .config-item .value-display {
+            display: inline-block;
+            min-width: 50px;
+            text-align: right;
+            font-weight: bold;
+            color: #0085CA;
+        }
+
+        .preview-box {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            border: 2px solid #0085CA;
+            text-align: center;
+        }
+
+        .preview-box h3 {
+            margin-bottom: 15px;
+            color: #0085CA;
+        }
+
+        .controls {
+            padding: 30px;
+            background: #f8f9fa;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-group label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #333;
+        }
+
+        .control-group textarea {
+            width: 100%;
+            min-height: 150px;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+
+        .control-group textarea:focus {
+            outline: none;
+            border-color: #0085CA;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: #0085CA;
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #006ba3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 133, 202, 0.4);
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover:not(:disabled) {
+            background: #218838;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(40, 167, 69, 0.4);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #545b62;
+        }
+
+        .status {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            font-weight: 500;
+            display: none;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+            display: block;
+        }
+
+        .preview-section {
+            padding: 30px;
+        }
+
+        .preview-section h2 {
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .labels-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+            gap: 30px;
+        }
+
+        .label-card {
+            border: 2px solid #e9ecef;
+            border-radius: 12px;
+            padding: 20px;
+            background: white;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .label-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+        }
+
+        .label-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        .label-name {
+            font-weight: 700;
+            font-size: 1.2em;
+            color: #0085CA;
+        }
+
+        .label-index {
+            background: #6c757d;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.9em;
+        }
+
+        .label-preview {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .label-preview svg {
+            max-width: 100%;
+            height: auto;
+            border: 1px solid #ddd;
+        }
+
+        .label-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .label-actions button {
+            flex: 1;
+            padding: 10px;
+            font-size: 14px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #6c757d;
+            font-size: 1.2em;
+        }
+
+        .file-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 8px;
+            background: #6c757d;
+            color: white;
+            border: none;
+        }
+
+        .file-btn:hover {
+            background: #545b62;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(108, 117, 125, 0.4);
+        }
+
+        /* OPENAI加的  */
+        #live-preview {
+            position: fixed;
+            /* 固定在屏幕上 */
+            top: 280px;
+            /* 离屏幕顶部 10px */
+            right: 400px;
+            /* 离屏幕右边 10px */
+            width: 300px;
+            /* 宽度可调 */
+            height: 400px;
+            /* 高度可调 */
+            display: yes;
+            /* 默认隐藏，JS 控制显示 */
+            z-index: 1000;
+            /* 保证在最上层 */
+            transform: scale(1.2);
+            /* 放大 1.2 倍 */
+            transform-origin: top right;
+            /* 从右上角开始放大，可根据位置调整 */
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏷️ 批量标签生成器</h1>
+            <p>100×46mm PVC背胶标签 | 可视化编辑 | 实时预览</p>
+        </div>
+
+        <div class="config-panel">
+            <div class="config-left">
+                <div class="config-title"><span>📐</span> 标签布局配置</div>
+                <div class="config-grid">
+                    <div class="config-section">
+                        <h3>📏 标签尺寸</h3>
+                        <div class="config-item">
+                            <label>宽度: <span class="value-display" id="val-width">100</span> mm</label>
+                            <input type="range" id="label-width" min="50" max="150" value="100" step="1">
+                        </div>
+                        <div class="config-item">
+                            <label>高度: <span class="value-display" id="val-height">46</span> mm</label>
+                            <input type="range" id="label-height" min="30" max="80" value="46" step="1">
+                        </div>
+                    </div>
+
+                    <div class="config-section">
+                        <h3>🖼️ Logo 与二维码</h3>
+                        <div class="config-item">
+                            <button id="align-logo-qr" class="btn-secondary" style="width: 100%; margin-bottom: 10px;">
+                                🎯 Logo 与 QR 中心对齐
+                            </button>
+                        </div>
+                        <div class="config-item">
+                            <label for="logo-upload" class="file-btn" style="width: 100%; margin-bottom: 10px;">
+                                📁 上传公司 Logo (SVG)
+                            </label>
+                            <input type="file" id="logo-upload" accept=".svg" style="display:none">
+                        </div>
+                        <div class="config-item">
+                            <label>Logo X (距左边): <span class="value-display" id="val-logo-x">0</span> mm</label>
+                            <input type="range" id="logo-x" min="0" max="50" value="0" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>Logo Y (距顶边): <span class="value-display" id="val-logo-y">4</span> mm</label>
+                            <input type="range" id="logo-y" min="0" max="30" value="4" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>Logo 宽: <span class="value-display" id="val-logo-w">33</span> mm</label>
+                            <input type="range" id="logo-width" min="20" max="60" value="33" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>Logo 高: <span class="value-display" id="val-logo-h">14</span> mm</label>
+                            <input type="range" id="logo-height" min="8" max="25" value="14" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>QR X (距左边): <span class="value-display" id="val-qr-x">5</span> mm</label>
+                            <input type="range" id="qr-x" min="0" max="50" value="5" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>QR Y (距顶边): <span class="value-display" id="val-qr-y">19</span> mm</label>
+                            <input type="range" id="qr-y" min="10" max="40" value="19" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>QR 尺寸: <span class="value-display" id="val-qr-size">22</span> mm</label>
+                            <input type="range" id="qr-size" min="15" max="35" value="22" step="0.5">
+                        </div>
+                    </div>
+
+                    <div class="config-section">
+                        <h3>📊 条形码设置（两个条码同步）</h3>
+                        <div class="config-item">
+                            <label>X位置 (距左边): <span class="value-display" id="val-barcode-x">32</span> mm</label>
+                            <input type="range" id="barcode-x" min="30" max="70" value="32" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>条码1 Y (距顶边): <span class="value-display" id="val-bc1-y">11</span> mm</label>
+                            <input type="range" id="barcode1-y" min="1" max="25" value="11" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>条码2 Y (距顶边): <span class="value-display" id="val-bc2-y">28</span> mm</label>
+                            <input type="range" id="barcode2-y" min="10" max="35" value="28" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>宽度: <span class="value-display" id="val-barcode-w">61</span> mm</label>
+                            <input type="range" id="barcode-width" min="40" max="80" value="61" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>高度: <span class="value-display" id="val-barcode-h">10</span> mm</label>
+                            <input type="range" id="barcode-height" min="6" max="15" value="10" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>文字大小: <span class="value-display" id="val-barcode-text-size">1.5</span> mm</label>
+                            <input type="range" id="barcode-text-size" min="0.8" max="2.5" value="1.5" step="0.1">
+                        </div>
+                        <div class="config-item">
+                            <label>文字距底部: <span class="value-display" id="val-barcode-text-offset">0.5</span> mm</label>
+                            <input type="range" id="barcode-text-offset" min="0" max="2" value="0.5" step="0.1">
+                        </div>
+                    </div>
+
+                    <div class="config-section">
+                        <h3>📝 底部文字</h3>
+                        <div class="config-item">
+                            <label for="web-icon-upload" class="file-btn"
+                                style="width: 100%; margin-bottom: 5px; font-size: 14px; padding: 8px;">
+                                🌐 上传网址图标 (SVG)
+                            </label>
+                            <input type="file" id="web-icon-upload" accept=".svg" style="display:none">
+                        </div>
+                        <div class="config-item">
+                            <label for="phone-icon-upload" class="file-btn"
+                                style="width: 100%; margin-bottom: 10px; font-size: 14px; padding: 8px;">
+                                📞 上传电话图标 (SVG)
+                            </label>
+                            <input type="file" id="phone-icon-upload" accept=".svg" style="display:none">
+                        </div>
+                        <div class="config-item">
+                            <label>Y位置 (距顶边): <span class="value-display" id="val-bottom-y">40</span> mm</label>
+                            <input type="range" id="bottom-y" min="20" max="44" value="40" step="0.5">
+                        </div>
+                        <div class="config-item">
+                            <label>字号: <span class="value-display" id="val-font-size">3</span> mm</label>
+                            <input type="range" id="font-size" min="2" max="5" value="3" step="0.1">
+                        </div>
+                        <div class="config-item">
+                            <label>网址:</label>
+                            <input type="text" id="website-text" value="www.test.com">
+                        </div>
+                        <div class="config-item">
+                            <label>电话:</label>
+                            <input type="text" id="phone-text" value="+44200">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="config-right">
+                <div class="preview-box">
+                    <h6>👀实时预览</h6>
+                    <div id="live-preview"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>📋 JSON 数据输入</label>
+                <textarea id="json-input"
+                    placeholder='[{"name": "阀门-A001", "productCode": "ABC-2025-VALVE", "serialNo": "SN20251024001", "qrText": "https://example.com/001"}]'></textarea>
+            </div>
+
+            <div class="button-group">
+                <button class="btn-primary" id="generate-btn"><span>🚀</span> 生成所有标签</button>
+                <button class="btn-success" id="download-all-btn" disabled><span>📦</span> 下载全部 (ZIP)</button>
+                <button class="btn-secondary" id="clear-btn"><span>🗑️</span> 清空</button>
+                <label for="json-file-input" class="btn-secondary file-btn">📄 导入 JSON</label>
+                <!-- ---------- 配置 导出 / 导入 (与整体风格一致) ---------- -->
+                <button class="btn-secondary" id="export-config-btn"><span>💾</span> 导出配置 (JSON)</button>
+
+                <label for="config-file-input" class="btn-secondary file-btn" style="padding:10px 16px;">
+                    📂 导入配置 (JSON)
+                </label>
+                <input type="file" id="config-file-input" accept=".json" style="display:none">
+                <!-- -------------------------------------------------------- -->
+                <input type="file" id="json-file-input" accept=".json" style="display:none">
+            </div>
+
+            <div id="status" class="status"></div>
+        </div>
+
+        <div class="preview-section">
+            <h2>📄 标签预览</h2>
+            <div id="labels-container" class="labels-grid"></div>
+        </div>
+    </div>
+
+    <script>
+        let generatedLabels = [];
+        let labelConfig = {
+            width: 100, height: 46,
+            logoX: 0, logoY: 4, logoW: 33, logoH: 14,
+            qrX: 5, qrY: 19, qrSize: 22,
+            barcodeX: 32, bc1Y: 11, bc2Y: 28, barcodeW: 61, barcodeH: 10,
+            barcodeTextSize: 1.5, barcodeTextOffset: 0.5,
+            bottomY: 40, fontSize: 3,
+            website: 'www.test.com',
+            phone: '+44200'
+        };
+
+        let customLogos = {
+            company: null,
+            web: null,
+            phone: null
+        };
+
+        const defaultLogos = {
+            company: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 49"><path d="M10 10h60v29H10z" fill="#0085CA"/><text x="40" y="30" text-anchor="middle" fill="white" font-size="12" font-weight="bold">LOGO</text></svg>`,
+            web: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><circle cx="256" cy="256" r="200" fill="none" stroke="#0085CA" stroke-width="30"/><path d="M256 56c50 0 90 90 90 200s-40 200-90 200-90-90-90-200 40-200 90-200z" fill="none" stroke="#0085CA" stroke-width="30"/><line x1="56" y1="256" x2="456" y2="256" stroke="#0085CA" stroke-width="30"/></svg>`,
+            phone: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" fill="#0085CA"/></svg>`
+        };
+
+        function uploadSVG(fileInput, type) {
+            const file = fileInput.files[0];
+            if (!file) return;
+
+            if (!file.name.toLowerCase().endsWith('.svg')) {
+                showStatus('❌ 请上传 SVG 格式文件', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                customLogos[type] = e.target.result;
+                updateLivePreview();
+                showStatus(`✅ ${type === 'company' ? '公司Logo' : type === 'web' ? '网址图标' : '电话图标'} 上传成功`, 'success');
+            };
+            reader.onerror = function () {
+                showStatus('❌ 文件读取失败', 'error');
+            };
+            reader.readAsText(file);
+        }
+
+        function alignLogoQR() {
+            const logoCenterX = labelConfig.logoX + labelConfig.logoW / 2;
+            const newQRX = logoCenterX - labelConfig.qrSize / 2;
+
+            document.getElementById('qr-x').value = newQRX;
+            labelConfig.qrX = newQRX;
+            document.getElementById('val-qr-x').textContent = newQRX.toFixed(1);
+
+            updateLivePreview();
+            showStatus('✅ Logo 与 QR 已中心对齐', 'success');
+        }
+
+        function mmToPx(mm) {
+            return Math.round(mm * 3.7795275591);
+        }
+
+        function showStatus(message, type) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = `status ${type}`;
+        }
+
+        function updateConfig() {
+            labelConfig.width = parseFloat(document.getElementById('label-width').value);
+            labelConfig.height = parseFloat(document.getElementById('label-height').value);
+            labelConfig.logoX = parseFloat(document.getElementById('logo-x').value);
+            labelConfig.logoY = parseFloat(document.getElementById('logo-y').value);
+            labelConfig.logoW = parseFloat(document.getElementById('logo-width').value);
+            labelConfig.logoH = parseFloat(document.getElementById('logo-height').value);
+            labelConfig.qrX = parseFloat(document.getElementById('qr-x').value);
+            labelConfig.qrY = parseFloat(document.getElementById('qr-y').value);
+            labelConfig.qrSize = parseFloat(document.getElementById('qr-size').value);
+            labelConfig.barcodeX = parseFloat(document.getElementById('barcode-x').value);
+            labelConfig.bc1Y = parseFloat(document.getElementById('barcode1-y').value);
+            labelConfig.bc2Y = parseFloat(document.getElementById('barcode2-y').value);
+            labelConfig.barcodeW = parseFloat(document.getElementById('barcode-width').value);
+            labelConfig.barcodeH = parseFloat(document.getElementById('barcode-height').value);
+            labelConfig.barcodeTextSize = parseFloat(document.getElementById('barcode-text-size').value);
+            labelConfig.barcodeTextOffset = parseFloat(document.getElementById('barcode-text-offset').value);
+            labelConfig.bottomY = parseFloat(document.getElementById('bottom-y').value);
+            labelConfig.fontSize = parseFloat(document.getElementById('font-size').value);
+            labelConfig.website = document.getElementById('website-text').value;
+            labelConfig.phone = document.getElementById('phone-text').value;
+
+            document.getElementById('val-width').textContent = labelConfig.width;
+            document.getElementById('val-height').textContent = labelConfig.height;
+            document.getElementById('val-logo-x').textContent = labelConfig.logoX;
+            document.getElementById('val-logo-y').textContent = labelConfig.logoY;
+            document.getElementById('val-logo-w').textContent = labelConfig.logoW;
+            document.getElementById('val-logo-h').textContent = labelConfig.logoH;
+            document.getElementById('val-qr-x').textContent = labelConfig.qrX;
+            document.getElementById('val-qr-y').textContent = labelConfig.qrY;
+            document.getElementById('val-qr-size').textContent = labelConfig.qrSize;
+            document.getElementById('val-barcode-x').textContent = labelConfig.barcodeX;
+            document.getElementById('val-bc1-y').textContent = labelConfig.bc1Y;
+            document.getElementById('val-bc2-y').textContent = labelConfig.bc2Y;
+            document.getElementById('val-barcode-w').textContent = labelConfig.barcodeW;
+            document.getElementById('val-barcode-h').textContent = labelConfig.barcodeH;
+            document.getElementById('val-barcode-text-size').textContent = labelConfig.barcodeTextSize;
+            document.getElementById('val-barcode-text-offset').textContent = labelConfig.barcodeTextOffset;
+            document.getElementById('val-bottom-y').textContent = labelConfig.bottomY;
+            document.getElementById('val-font-size').textContent = labelConfig.fontSize;
+
+            updateLivePreview();
+            saveConfigToLocal(); // ← 在此处加上（自动保存）
+        }
+
+        function updateLivePreview() {
+            generateSingleLabel({
+                productCode: 'TEST-2025-DEMO',
+                serialNo: 'SN20250001',
+                qrText: 'https://example.com/preview'
+            }).then(svg => {
+                const preview = document.getElementById('live-preview');
+                preview.innerHTML = '';
+                preview.appendChild(svg);
+            }).catch(error => {
+                console.error('预览生成失败:', error);
+                document.getElementById('live-preview').innerHTML = '<p style="color: red;">预览加载中...</p>';
+            });
+        }
+
+        function generateSingleLabel(data) {
+            return new Promise((resolve, reject) => {
+                const { productCode, serialNo, qrText } = data;
+                const cfg = labelConfig;
+                const width = mmToPx(cfg.width);
+                const height = mmToPx(cfg.height);
+                const svgNS = 'http://www.w3.org/2000/svg';
+
+                const svg = document.createElementNS(svgNS, 'svg');
+                svg.setAttribute('width', width);
+                svg.setAttribute('height', height);
+                svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+                svg.setAttribute('xmlns', svgNS);
+                svg.style.background = '#fefefe';
+
+                const border = document.createElementNS(svgNS, 'rect');
+                border.setAttribute('x', 0.5);
+                border.setAttribute('y', 0.5);
+                border.setAttribute('width', width - 1);
+                border.setAttribute('height', height - 1);
+                border.setAttribute('rx', mmToPx(5));
+                border.setAttribute('fill', '#fff');
+                border.setAttribute('stroke', '#000');
+                border.setAttribute('stroke-width', 1);
+                svg.appendChild(border);
+
+                const qrGroup = document.createElementNS(svgNS, 'g');
+                const parser = new DOMParser();
+
+                const svgLogoText = customLogos.company || defaultLogos.company;
+                const svgLogoNode = parser.parseFromString(svgLogoText, "image/svg+xml").documentElement;
+                svgLogoNode.setAttribute('x', mmToPx(cfg.logoX));
+                svgLogoNode.setAttribute('y', mmToPx(cfg.logoY));
+                svgLogoNode.setAttribute('width', mmToPx(cfg.logoW));
+                svgLogoNode.setAttribute('height', mmToPx(cfg.logoH));
+                svgLogoNode.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+                qrGroup.appendChild(svgLogoNode);
+
+                try {
+                    // QR 生成（修复：先 addData -> make -> 再使用 moduleCount 和 qrSvgEl）
+                    const qr = qrcode(0, 'H');
+                    qr.addData(qrText || cfg.website || 'https://www.test.com');
+                    qr.make();
+
+                    const moduleCount = qr.getModuleCount();
+                    const qrSvgEl = document.createElementNS(svgNS, 'svg');
+                    // 使用 viewBox 保持模块到画布的缩放关系
+                    qrSvgEl.setAttribute('viewBox', `0 0 ${moduleCount} ${moduleCount}`);
+                    qrSvgEl.setAttribute('x', mmToPx(cfg.qrX));
+                    qrSvgEl.setAttribute('y', mmToPx(cfg.qrY));
+                    qrSvgEl.setAttribute('width', mmToPx(cfg.qrSize));
+                    qrSvgEl.setAttribute('height', mmToPx(cfg.qrSize));
+                    qrSvgEl.setAttribute('xmlns', svgNS);
+
+                    const qrRect = document.createElementNS(svgNS, 'rect');
+                    qrRect.setAttribute('width', moduleCount);
+                    qrRect.setAttribute('height', moduleCount);
+                    qrRect.setAttribute('fill', '#ffffff');
+                    qrSvgEl.appendChild(qrRect);
+
+                    const qrPath = document.createElementNS(svgNS, 'path');
+                    let pathData = '';
+                    for (let row = 0; row < moduleCount; row++) {
+                        for (let col = 0; col < moduleCount; col++) {
+                            if (qr.isDark(row, col)) {
+                                pathData += `M${col} ${row}h1v1h-1z`;
+                            }
+                        }
+                    }
+                    qrPath.setAttribute('d', pathData);
+                    qrPath.setAttribute('fill', '#000000');
+                    qrSvgEl.appendChild(qrPath);
+
+                    qrGroup.appendChild(qrSvgEl);
+                    svg.appendChild(qrGroup);
+
+                    // 条形码函数
+                    function addBarcodeArea(x, y, w, h, code, textSize, textOffset) {
+                        const r = mmToPx(2);
+                        const outer = document.createElementNS(svgNS, 'rect');
+                        outer.setAttribute('x', mmToPx(x) + 0.5);
+                        outer.setAttribute('y', mmToPx(y) + 0.5);
+                        outer.setAttribute('width', mmToPx(w) - 1);
+                        outer.setAttribute('height', mmToPx(h) - 1);
+                        outer.setAttribute('rx', r);
+                        outer.setAttribute('fill', '#fff');
+                        outer.setAttribute('stroke', '#000');
+                        outer.setAttribute('stroke-width', 1);
+                        svg.appendChild(outer);
+
+                        const barcodeHeight = h - textSize - textOffset - 1;
+                        const barcodeSvg = document.createElementNS(svgNS, 'svg');
+                        JsBarcode(barcodeSvg, code, {
+                            format: 'CODE128',
+                            width: 1,
+                            height: mmToPx(barcodeHeight),
+                            displayValue: false,
+                            margin: 0
+                        });
+
+                        barcodeSvg.setAttribute('x', mmToPx(x + 1));
+                        barcodeSvg.setAttribute('y', mmToPx(y + 0.5));
+                        barcodeSvg.setAttribute('width', mmToPx(w - 2));
+                        barcodeSvg.setAttribute('height', mmToPx(barcodeHeight));
+                        svg.appendChild(barcodeSvg);
+
+                        const txt = document.createElementNS(svgNS, 'text');
+                        txt.setAttribute('x', mmToPx(x + w / 2));
+                        txt.setAttribute('y', mmToPx(y + h - textOffset));
+                        txt.setAttribute('text-anchor', 'middle');
+                        txt.setAttribute('font-size', mmToPx(textSize));
+                        txt.setAttribute('fill', '#000');
+                        txt.textContent = code;
+                        svg.appendChild(txt);
+                    }
+
+                    addBarcodeArea(cfg.barcodeX, cfg.bc1Y, cfg.barcodeW, cfg.barcodeH, productCode, cfg.barcodeTextSize, cfg.barcodeTextOffset);
+                    addBarcodeArea(cfg.barcodeX, cfg.bc2Y, cfg.barcodeW, cfg.barcodeH, serialNo, cfg.barcodeTextSize, cfg.barcodeTextOffset);
+
+                    const bottomX = mmToPx(cfg.barcodeX);
+                    const bottomYPos = mmToPx(cfg.bottomY);
+                    const fontSize = mmToPx(cfg.fontSize);
+                    const iconSize = fontSize * 1.4;
+                    const gap = mmToPx(1);
+                    
+                    // 底部标签
+                    const bottomGroup = document.createElementNS(svgNS, 'g');
+                    bottomGroup.setAttribute('transform', `translate(${bottomX}, ${bottomYPos})`);
+                    svg.appendChild(bottomGroup);
+
+                    let cursorX = 0;
+
+                    const webIconSVG = customLogos.web || defaultLogos.web;
+                    const webIcon = parser.parseFromString(webIconSVG, "image/svg+xml").documentElement;
+                    webIcon.setAttribute('x', 0);
+                    webIcon.setAttribute('y', -iconSize * 0.5);
+                    webIcon.setAttribute('width', iconSize);
+                    webIcon.setAttribute('height', iconSize);
+                    bottomGroup.appendChild(webIcon);
+
+                    cursorX += iconSize + gap;
+
+                    const urlEl = document.createElementNS(svgNS, 'text');
+                    urlEl.setAttribute('x', cursorX);
+                    urlEl.setAttribute('y', fontSize * 0.35);
+                    urlEl.setAttribute('font-size', fontSize);
+                    urlEl.setAttribute('font-family', 'Arial, sans-serif');
+                    urlEl.setAttribute('fill', '#0085CA');
+                    urlEl.textContent = cfg.website;
+                    bottomGroup.appendChild(urlEl);
+
+                    cursorX += mmToPx(20);
+
+                    const phoneIconSVG = customLogos.phone || defaultLogos.phone;
+                    const phoneIcon = parser.parseFromString(phoneIconSVG, "image/svg+xml").documentElement;
+                    phoneIcon.setAttribute('x', cursorX);
+                    phoneIcon.setAttribute('y', -iconSize * 0.5);
+                    phoneIcon.setAttribute('width', iconSize);
+                    phoneIcon.setAttribute('height', iconSize);
+                    bottomGroup.appendChild(phoneIcon);
+
+                    cursorX += iconSize + gap;
+
+                    const phoneEl = document.createElementNS(svgNS, 'text');
+                    phoneEl.setAttribute('x', cursorX);
+                    phoneEl.setAttribute('y', fontSize * 0.35);
+                    phoneEl.setAttribute('font-family', 'Arial, sans-serif');
+                    phoneEl.setAttribute('font-size', fontSize);
+                    phoneEl.setAttribute('fill', '#0085CA');
+                    phoneEl.textContent = cfg.phone;
+                    bottomGroup.appendChild(phoneEl);
+
+                    resolve(svg);
+                } catch (error) {
+                    reject(error);
+                }
+            });
+        }
+
+        function downloadSVG(svg, filename) {
+            const serializer = new XMLSerializer();
+            const svgString = serializer.serializeToString(svg);
+            const blob = new Blob([svgString], { type: 'image/svg+xml' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        async function generateBatchLabels() {
+            const jsonInput = document.getElementById('json-input').value.trim();
+            if (!jsonInput) {
+                showStatus('❌ 请输入 JSON 数据', 'error');
+                return;
+            }
+
+            let data;
+            try {
+                data = JSON.parse(jsonInput);
+            } catch (e) {
+                showStatus('❌ JSON 格式错误: ' + e.message, 'error');
+                return;
+            }
+
+            if (!Array.isArray(data) || data.length === 0) {
+                showStatus('❌ 数据必须是非空数组', 'error');
+                return;
+            }
+
+            const container = document.getElementById('labels-container');
+            container.innerHTML = '<div class="loading">正在生成标签，请稍候...</div>';
+            generatedLabels = [];
+            document.getElementById('download-all-btn').disabled = true;
+            showStatus(`⏳ 开始生成 ${data.length} 个标签...`, 'info');
+
+            try {
+                for (let i = 0; i < data.length; i++) {
+                    const item = data[i];
+                    const svg = await generateSingleLabel({
+                        productCode: item.productCode || 'ABC-2025-VALVE',
+                        serialNo: item.serialNo || `SN${i + 1}`,
+                        qrText: item.qrText || item.qrrext || 'https://www.example.com'
+                    });
+
+                    generatedLabels.push({
+                        name: item.name || `标签-${i + 1}`,
+                        svg: svg,
+                        data: item
+                    });
+                }
+
+                container.innerHTML = '';
+                generatedLabels.forEach((label, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'label-card';
+                    const svgClone = label.svg.cloneNode(true);
+
+                    card.innerHTML = `
+                        <div class="label-header">
+                            <div class="label-name">${label.name}</div>
+                            <div class="label-index">#${index + 1}</div>
+                        </div>
+                        <div class="label-preview"></div>
+                        <div class="label-actions">
+                            <button class="btn-primary" onclick="downloadSingle(${index})">
+                                <span>⬇️</span> SVG
+                            </button>
+                        </div>
+                    `;
+
+                    card.querySelector('.label-preview').appendChild(svgClone);
+                    container.appendChild(card);
+                });
+
+                document.getElementById('download-all-btn').disabled = false;
+                showStatus(`✅ 成功生成 ${data.length} 个标签！`, 'success');
+            } catch (error) {
+                showStatus('❌ 生成失败: ' + error.message, 'error');
+                console.error(error);
+            }
+        }
+
+        function downloadSingle(index) {
+            const label = generatedLabels[index];
+            const filename = `${label.name}.svg`;
+            downloadSVG(label.svg, filename);
+        }
+
+        async function downloadAllAsZip() {
+            if (generatedLabels.length === 0) {
+                showStatus('❌ 没有可下载的标签', 'error');
+                return;
+            }
+
+            showStatus('⏳ 正在打包 ZIP 文件...', 'info');
+
+            try {
+                const zip = new JSZip();
+                const serializer = new XMLSerializer();
+
+                generatedLabels.forEach((label, index) => {
+                    const svgString = serializer.serializeToString(label.svg);
+                    const safeName = (label.name || `Label${index + 1}`).replace(/[\/\\:*?"<>|]/g, '_');
+                    const prod = label.data?.productCode ? label.data.productCode.replace(/[\/\\:*?"<>|]/g, '_') : 'PRODUCT';
+                    const serial = label.data?.serialNo ? label.data.serialNo.replace(/[\/\\:*?"<>|]/g, '_') : String(index + 1);
+                    const filename = `${String(index + 1).padStart(3, '0')}_${safeName}_${prod}_${serial}.svg`;
+                    zip.file(filename, svgString);
+                });
+
+                const blob = await zip.generateAsync({ type: 'blob' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `标签批量导出_${new Date().toISOString().slice(0, 10)}.zip`;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                showStatus(`✅ 成功导出 ${generatedLabels.length} 个标签！`, 'success');
+            } catch (error) {
+                showStatus('❌ ZIP 打包失败: ' + error.message, 'error');
+                console.error(error);
+            }
+        }
+
+        function clearAll() {
+            document.getElementById('json-input').value = '';
+            document.getElementById('labels-container').innerHTML = '';
+            generatedLabels = [];
+            document.getElementById('download-all-btn').disabled = true;
+            showStatus('🗑️ 已清空所有内容', 'info');
+        }
+
+        function loadJsonFile() {
+            const input = document.getElementById("json-file-input");
+            const file = input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const jsonData = JSON.parse(e.target.result);
+                    if (!Array.isArray(jsonData)) {
+                        alert("JSON 格式错误，应为数组");
+                        return;
+                    }
+                    document.getElementById("json-input").value = JSON.stringify(jsonData, null, 2);
+                    showStatus('✅ JSON 文件加载成功', 'success');
+                } catch (err) {
+                    alert("JSON 解析失败: " + err.message);
+                }
+            };
+            reader.readAsText(file, "utf-8");
+        }
+
+        document.getElementById('generate-btn').addEventListener('click', generateBatchLabels);
+        document.getElementById('download-all-btn').addEventListener('click', downloadAllAsZip);
+        document.getElementById('clear-btn').addEventListener('click', clearAll);
+        document.getElementById('json-file-input').addEventListener('change', loadJsonFile);
+
+        document.getElementById('logo-upload').addEventListener('change', function (e) {
+            uploadSVG(e.target, 'company');
+        });
+        document.getElementById('web-icon-upload').addEventListener('change', function (e) {
+            uploadSVG(e.target, 'web');
+        });
+        document.getElementById('phone-icon-upload').addEventListener('change', function (e) {
+            uploadSVG(e.target, 'phone');
+        });
+
+        document.getElementById('align-logo-qr').addEventListener('click', alignLogoQR);
+
+        const configInputs = document.querySelectorAll('.config-panel input[type="range"], .config-panel input[type="text"]');
+        configInputs.forEach(function (input) {
+            input.addEventListener('input', updateConfig);
+        });
+
+        updateLivePreview();
+
+        // ---------- 配置导入/导出与本地持久化 (插入位置：紧接 configInputs.forEach(...) 之后) ----------
+        const CONFIG_STORAGE_KEY = 'label-generator-config-v1';
+
+        function saveConfigToLocal() {
+            try {
+                localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(labelConfig));
+                // 可选： showStatus('已保存配置到本地', 'info');
+            } catch (e) {
+                console.error('保存配置失败', e);
+            }
+        }
+
+        function loadConfigFromLocal() {
+            try {
+                const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+                if (!raw) return false;
+                const cfg = JSON.parse(raw);
+                applyConfig(cfg);
+                showStatus('✅ 已从本地恢复配置', 'info');
+                return true;
+            } catch (e) {
+                console.error('载入本地配置失败', e);
+                return false;
+            }
+        }
+
+        function exportConfigAsJSON() {
+            try {
+                const jsonStr = JSON.stringify(labelConfig, null, 2);
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `label-config_${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+            } catch (e) {
+                console.error('导出配置失败', e);
+                showStatus('❌ 导出失败', 'error');
+            }
+        }
+
+        function importConfigFromFile(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const cfg = JSON.parse(e.target.result);
+                    applyConfig(cfg);
+                    saveConfigToLocal();
+                    showStatus('✅ 配置已导入并保存到本地', 'success');
+                } catch (err) {
+                    console.error('导入配置失败', err);
+                    showStatus('❌ 导入配置失败: JSON 格式错误', 'error');
+                }
+            };
+            reader.readAsText(file, 'utf-8');
+        }
+
+        function applyConfig(cfg) {
+            if (!cfg || typeof cfg !== 'object') return;
+            // 只把 labelConfig 中已有字段覆盖（避免注入不需要字段）
+            for (const key in cfg) {
+                if (Object.prototype.hasOwnProperty.call(labelConfig, key)) {
+                    labelConfig[key] = cfg[key];
+                }
+            }
+
+            // 把值反映到 UI 控件（尽可能全部覆盖）
+            try {
+                document.getElementById('label-width').value = labelConfig.width;
+                document.getElementById('label-height').value = labelConfig.height;
+                document.getElementById('logo-x').value = labelConfig.logoX;
+                document.getElementById('logo-y').value = labelConfig.logoY;
+                document.getElementById('logo-width').value = labelConfig.logoW;
+                document.getElementById('logo-height').value = labelConfig.logoH;
+                document.getElementById('qr-x').value = labelConfig.qrX;
+                document.getElementById('qr-y').value = labelConfig.qrY;
+                document.getElementById('qr-size').value = labelConfig.qrSize;
+                document.getElementById('barcode-x').value = labelConfig.barcodeX;
+                document.getElementById('barcode1-y').value = labelConfig.bc1Y;
+                document.getElementById('barcode2-y').value = labelConfig.bc2Y;
+                document.getElementById('barcode-width').value = labelConfig.barcodeW;
+                document.getElementById('barcode-height').value = labelConfig.barcodeH;
+                document.getElementById('barcode-text-size').value = labelConfig.barcodeTextSize;
+                document.getElementById('barcode-text-offset').value = labelConfig.barcodeTextOffset;
+                document.getElementById('bottom-y').value = labelConfig.bottomY;
+                document.getElementById('font-size').value = labelConfig.fontSize;
+
+                // 文本字段
+                document.getElementById('website-text').value = labelConfig.website || '';
+                document.getElementById('phone-text').value = labelConfig.phone || '';
+
+                // 更新右侧显示数值
+                document.getElementById('val-width').textContent = labelConfig.width;
+                document.getElementById('val-height').textContent = labelConfig.height;
+                document.getElementById('val-logo-x').textContent = labelConfig.logoX;
+                document.getElementById('val-logo-y').textContent = labelConfig.logoY;
+                document.getElementById('val-logo-w').textContent = labelConfig.logoW;
+                document.getElementById('val-logo-h').textContent = labelConfig.logoH;
+                document.getElementById('val-qr-x').textContent = labelConfig.qrX;
+                document.getElementById('val-qr-y').textContent = labelConfig.qrY;
+                document.getElementById('val-qr-size').textContent = labelConfig.qrSize;
+                document.getElementById('val-barcode-x').textContent = labelConfig.barcodeX;
+                document.getElementById('val-bc1-y').textContent = labelConfig.bc1Y;
+                document.getElementById('val-bc2-y').textContent = labelConfig.bc2Y;
+                document.getElementById('val-barcode-w').textContent = labelConfig.barcodeW;
+                document.getElementById('val-barcode-h').textContent = labelConfig.barcodeH;
+                document.getElementById('val-barcode-text-size').textContent = labelConfig.barcodeTextSize;
+                document.getElementById('val-barcode-text-offset').textContent = labelConfig.barcodeTextOffset;
+                document.getElementById('val-bottom-y').textContent = labelConfig.bottomY;
+                document.getElementById('val-font-size').textContent = labelConfig.fontSize;
+            } catch (err) {
+                console.warn('applyConfig: 某些控件不存在，跳过对应更新', err);
+            }
+
+            // 立即刷新预览
+            updateLivePreview();
+        }
+
+        // 绑定导出/导入按钮事件（在这里绑定，无需变动样式）
+        const exportBtn = document.getElementById('export-config-btn');
+        if (exportBtn) exportBtn.addEventListener('click', exportConfigAsJSON);
+
+        const cfgFileInput = document.getElementById('config-file-input');
+        if (cfgFileInput) cfgFileInput.addEventListener('change', function (e) {
+            const f = e.target.files[0];
+            if (f) importConfigFromFile(f);
+        });
+
+        // 页面加载时尝试从 localStorage 恢复（在第一次渲染前）
+        window.addEventListener('DOMContentLoaded', function () {
+            loadConfigFromLocal();
+        });
+
+        // 确保库加载完成后再初始化
+        window.addEventListener('load', function () {
+            setTimeout(updateLivePreview, 100);
+        });
+    </script>
+</body>
+
+</html>
